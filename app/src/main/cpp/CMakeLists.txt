@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.18)
+project(hamrah CXX)
+set(CMAKE_CXX_STANDARD 17)
+add_library(hamrah SHARED server.cpp jni.cpp)
+set_source_files_properties(server.cpp PROPERTIES COMPILE_DEFINITIONS main=serverMain)
