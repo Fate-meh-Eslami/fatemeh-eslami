@@ -1,0 +1,98 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>همراه‌رو</title><link rel="stylesheet" href="/leaflet.css"><script src="/leaflet.js"></script>
+<style>*{box-sizing:border-box}body{margin:0;font-family:sans-serif;background:#eef4f7;color:#14213d}
+.screen{position:fixed;inset:0;overflow:auto;padding:20px;background:linear-gradient(160deg,#0a9396,#3a0ca3);color:#fff;text-align:center;z-index:2000}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:#fff;color:#14213d;border:4px solid transparent;border-radius:20px;padding:16px 8px;font:inherit}
+.tile i{display:block;font-size:44px;font-style:normal}.tile.on{border-color:#ffb703;background:#fff3c4}
+button,select{font:inherit}.btn,select{width:100%;padding:14px;border:0;border-radius:14px;margin-top:10px;background:#ffb703;color:#14213d;font-weight:bold}
+select{background:#e8eef2}#map{position:fixed;inset:0 0 40% 0}
+#sheet{position:fixed;inset:60% 0 0 0;overflow:auto;background:#fff;border-radius:24px 24px 0 0;padding:14px;box-shadow:0 -4px 16px #0004;z-index:1000}
+.car{display:flex;gap:10px;align-items:center;width:100%;background:#eef4f7;border:0;border-radius:14px;padding:12px;margin-top:8px;text-align:right}
+#pop{position:fixed;inset:0;background:#0008;z-index:3000;display:flex;align-items:center;justify-content:center;padding:24px}#pop[hidden]{display:none}
+#pop>div{background:#fff;border-radius:24px;padding:22px;text-align:center;width:100%;font-size:20px}
+progress{width:100%;height:14px}.lbl{background:none;border:0;box-shadow:none;font-size:11px;color:#333;text-shadow:0 0 3px #fff,0 0 3px #fff}.lbl:before{display:none}
+.far .st{display:none}#map{background:#eae6dc}</style>
+<div id="s1" class="screen"><h1>♿ همراه‌رو</h1><p>سفر آسان و امن برای همه</p><h2>شما کدام هستید؟</h2><div class="grid"><button class="tile" data-r="p"><i>🧑‍🦽</i>مسافر</button><button class="tile" data-r="d"><i>🚐</i>راننده</button></div></div>
+<div id="s2" class="screen" hidden><h2 id="q"></h2><div id="types" class="grid"></div><div id="cw"><h3>نوع ماشین شما</h3><select id="car"></select></div><button class="btn" id="go">ادامه</button><button class="btn" onclick="location.reload()">بازگشت</button></div>
+<div id="map"></div><div id="sheet"></div><div id="pop" hidden><div><p id="msg"></p><button class="btn" id="ok">باشه</button></div></div>
+<script>
+const $=i=>document.getElementById(i), fa=n=>n.toLocaleString('fa',{maximumFractionDigits:1});
+const T=[['🦽','ویلچر دستی',[1,2,3]],['🔋','ویلچر برقی',[2,3]],['🦯','عصا یا واکر',[1,2]],['👁️','نابینا / کم‌بینا',[0,1,2]],['👂','ناشنوا / کم‌شنوا',[0,1,2]],['🔇','حساس به صدا',[0,1]],['🧩','معلولیت ذهنی',[0,1,2]]];
+const help=['کمک در سوار شدن و مهار ویلچر','رمپ یا بالابر و مهار ویلچر','کمک در سوار شدن','راهنمایی کلامی تا در مقصد','ارتباط نوشتاری','سکوت یا موسیقی بی‌کلام و مسیر آرام','توضیح ساده و راننده صبور'];
+const cars=['سواری','خودروی جادار','ون رمپ‌دار','ون بالابردار'];
+const names=['بیمارستان امام علی','میدان فردوسی','بیمارستان سینا','بازار','میدان بسیج','میدان شهدا','ترمینال','ایستگاه راه‌آهن','دانشگاه زرند'];
+const P=[[30.8081,56.5456],[30.8167,56.5594],[30.8205,56.5650],[30.8096,56.5647],[30.8062,56.5713],[30.8101,56.5781],[30.8152,56.5779],[30.8125,56.5822],[30.8380,56.6226]];
+const pick=a=>a[Math.floor(Math.random()*a.length)], post=(p,d)=>fetch('/api/'+p,{method:'POST',body:new URLSearchParams(d)}).then(r=>r.json());
+let role, mine=0, me=null, map, layers;
+window.onerror=m=>alert('خطا: '+m);
+const has=i=>mine>>i&1, list=m=>T.filter((t,i)=>m>>i&1).map(t=>t[0]+' '+t[1]).join('، ');
+function sheet(html,buttons=[]){$('sheet').innerHTML=html;buttons.forEach(([text,fn,cls])=>{const b=document.createElement('button');b.className=cls||'btn';b.textContent=text;b.onclick=fn;$('sheet').append(b)})}
+function popup(text,then){$('msg').textContent=text;$('pop').hidden=false;$('ok').onclick=()=>{$('pop').hidden=true;then&&then()}}
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{role=b.dataset.r;$('s1').hidden=true;$('s2').hidden=false;$('cw').hidden=role=='p';
+ $('q').textContent=role=='p'?'نوع معلولیت شما چیست؟':'چه مسافرانی را می‌توانید سوار کنید؟';
+ T.forEach((t,i)=>{const c=document.createElement('button');c.className='tile';c.innerHTML=`<i>${t[0]}</i>${t[1]}`;c.onclick=()=>{mine^=1<<i;c.classList.toggle('on')};$('types').append(c)})});
+cars.forEach((n,i)=>$('car').add(new Option(n,i)));
+$('go').onclick=()=>{if(!mine)return popup('حداقل یک مورد را انتخاب کنید');
+ if(role=='d'&&T.some((t,i)=>has(i)&&!t[2].includes(+$('car').value)&&i<2))return popup('این خودرو برای ویلچر انتخاب‌شده مناسب نیست');
+ $('s2').hidden=true;startMap()};
+const icon=e=>L.divIcon({html:`<span style="font-size:32px">${e}</span>`,className:'',iconSize:[36,36],iconAnchor:[18,18]});
+const mark=(p,e,t)=>L.marker(p,{icon:icon(e)}).bindTooltip(t).addTo(layers);
+const label=(p,text,cls='')=>L.tooltip({permanent:true,direction:'center',className:'lbl '+cls}).setLatLng(p).setContent(text).addTo(map);
+function startMap(){
+ map=L.map('map',{preferCanvas:true}).setView([30.812,56.570],16);layers=L.layerGroup().addTo(map);
+ fetch('/roads').then(r=>r.json()).then(w=>{
+  const all=w.map(r=>r.l).filter(l=>l.length>1);
+  L.polyline(all,{color:'#b8b0a0',weight:8,interactive:false}).addTo(map).bringToBack();
+  L.polyline(all,{color:'#fff',weight:5,interactive:false}).addTo(map);
+  const names=L.layerGroup().addTo(map), draw=()=>{names.clearLayers();if(map.getZoom()<15)return;const seen=new Set(),box=map.getBounds();
+   for(const r of w){if(seen.size>=30)break;const p=r.l[r.l.length>>1];if(r.n&&!seen.has(r.n)&&p&&box.contains(p)){seen.add(r.n);
+    names.addLayer(L.tooltip({permanent:true,direction:'center',className:'lbl'}).setLatLng(p).setContent(r.n))}}};
+  map.on('moveend',draw);draw();
+ }).catch(e=>popup('خیابان‌ها بارگذاری نشد: '+e.message));
+ const ic={hospital:'🏥',clinic:'🏥',pharmacy:'💊',school:'🏫',university:'🎓',bank:'🏦',place_of_worship:'🕌',fuel:'⛽'};
+ fetch('/poi').then(r=>r.json()).then(a=>a.slice(0,60).forEach(p=>label([p[2],p[3]],(ic[p[1]]||'📍')+' '+p[0],ic[p[1]]?'':'st')));
+ P.forEach((p,i)=>label(p,'⭐ '+names[i]));
+ const choose=async p=>{if(me)return;me=p;try{const r=await path(p,p);if(r.error)throw Error(r.error);me=r.route[0];map.setView(me,16);await(role=='p'?passenger():driver())}
+  catch(e){me=null;popup('خطا: '+e.message)}};
+ sheet('<h3>📍 موقعیت خود را روی نقشه لمس کنید</h3>',[['انتخاب مرکز نقشه',()=>{const c=map.getCenter();choose([c.lat,c.lng])}]]);
+ map.on('click',e=>choose([e.latlng.lat,e.latlng.lng]))}
+const path=(a,b,q)=>post('path',{a:a[0],b:a[1],c:b[0],d:b[1],quiet:q});
+function drive(route,car,title,done){
+ const line=L.polyline(route,{color:'#d00070',weight:7,dashArray:'8 10'}).addTo(layers), passed=L.polyline([],{color:'#00a651',weight:8}).addTo(layers), D=[0];
+ for(let i=1;i<route.length;i++)D.push(D[i-1]+map.distance(route[i-1],route[i]));
+ const total=D[D.length-1], start=Date.now();map.fitBounds(line.getBounds(),{padding:[40,40]});
+ sheet(`<h3>${title}</h3><progress id="bar"></progress><p id="left"></p>`);
+ const timer=setInterval(()=>{const f=Math.min(1,(Date.now()-start)/20000),s=f*total;let i=1;while(i<route.length-1&&D[i]<s)i++;
+  const a=route[i-1],b=route[i]||a,k=(s-D[i-1])/((D[i]-D[i-1])||1);const at=[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k];car.setLatLng(at);passed.setLatLngs([...route.slice(0,i),at]);
+  $('bar').value=f;$('left').textContent='فاصله باقی‌مانده: '+fa(Math.round(total-s))+' متر';
+  if(f==1){clearInterval(timer);line.remove();passed.remove();done()}},100)}
+async function leg2(car,person,to,quiet,end){person.remove();const r=await path(me,to,quiet);if(r.error)return popup(r.error);
+ drive(r.route,car,'🛣️ در مسیر مقصد',()=>{popup(end,()=>location.reload());sheet('<h3>🎉 سفر تمام شد</h3>')})}
+async function passenger(){
+ sheet('<h3>🔎 جستجوی خودروی مناسب شما...</h3>');const person=mark(me,'🧍','مبدأ');
+ const ok=[0,1,2,3].filter(c=>T.every((t,i)=>!has(i)||t[2].includes(c)));
+ if(!ok.length)return popup('خودرویی همه این نیازها را پوشش نمی‌دهد. انتخاب را تغییر دهید.',()=>location.reload());
+ const {spots}=await post('spots',{lat:me[0],lng:me[1]}), N=['رضا محمدی','مریم کریمی','حسین رضایی','زهرا احمدی','علی حسینی','فاطمه اکبری'], found=[];
+ for(let i=0;i<spots.length;i++){const r=await path(spots[i],me,has(5));if(r.error)continue;const c=pick(ok);
+  found.push({...r,name:N[i],c,color:pick(['سفید','نقره‌ای','آبی','مشکی']),age:28+i*4,exp:2+i,trips:40+i*37,model:pick(c>1?['ون وانا','ون دلیکا']:c==1?['هایما S7','جک S5']:['سمند','پژو پارس','دنا']),plate:fa(10+i*13)+' ج '+fa(345+i),stars:4+pick([2,5,7,9])/10,m:mark(spots[i],c>1?'🚐':'🚗',cars[c])})}
+ if(!found.length)return popup('راننده‌ای پیدا نشد',()=>location.reload());
+ found.sort((a,b)=>a.km-b.km);
+ const all=()=>sheet('<h3>خودروهای مناسب شما (نزدیک‌ترین اول)</h3>',found.map(d=>[`${d.c>1?'🚐':'🚗'} ${cars[d.c]} | ${d.name} | ${fa(d.km)} کیلومتر`,()=>detail(d),'car']));
+ const detail=d=>sheet(`<h3>👤 ${d.name} ⭐ ${fa(d.stars)}</h3><p>سن: ${fa(d.age)} | سابقه: ${fa(d.exp)} سال | ${fa(d.trips)} سفر موفق<br>${d.model} - ${cars[d.c]} ${d.color} | پلاک ${d.plate}<br>فاصله: ${fa(d.km)} کیلومتر | کرایه از مبدأ تا مقصد محاسبه می‌شود<br>خدمات: ${T.map((t,i)=>has(i)?help[i]:'').filter(x=>x).join('، ')}</p><select id="dest">${names.map((n,i)=>`<option value="${i}">مقصد: ${n}</option>`).join('')}</select>`,
+  [['✅ تأیید راننده',()=>{const to=P[$('dest').value];found.forEach(x=>x!=d&&x.m.remove());
+    drive(d.route,d.m,d.name+' در راه است',()=>{sheet('<h3>🚐 راننده رسیده است</h3>',[['سوار شدم',()=>leg2(d.m,person,to,has(5),'به مقصد رسیدید. سفر خوبی داشته باشید!')]]);popup('🔔 راننده شما در مبدأ حضور دارد')})}],['دیدن بقیه راننده‌ها',all]]);
+ all();detail(found[0])}
+async function driver(){
+ layers.clearLayers();const car=mark(me,+$('car').value>1?'🚐':'🚗','شما');sheet('<h3>🔎 در انتظار درخواست...</h3>');
+ const {spots}=await post('spots',{lat:me[0],lng:me[1]});
+ const needs=T.map((t,i)=>i).filter(has), info=[['سارا احمدی',24,'همراه دارد','رأس ساعت برسید، کلاس دارم'],['محمد کریمی',67,'بدون همراه','لطفاً آرام رانندگی کنید'],['نرگس رضایی',35,'همراه دارد','نوبت دکتر دارم'],['امیر حسینی',19,'بدون همراه','جلوی در منتظرم'],['فاطمه موسوی',52,'بدون همراه','وسیله همراه دارم']];
+ const found=[];for(let i=0;i<spots.length&&i<info.length;i++){const n=needs[i%needs.length], r=await path(me,spots[i],n==5);if(r.error)continue;
+  const [name,age,mate,note]=info[i];found.push({...r,n,name,age,mate,note,at:spots[i],to:Math.floor(Math.random()*P.length),m:mark(spots[i],T[n][0],name)})}
+ if(!found.length)return popup('درخواستی پیدا نشد',()=>location.reload());
+ found.sort((a,b)=>a.km-b.km);
+ const all=()=>sheet('<h3>🔔 درخواست‌های اطراف شما</h3>',found.map(p=>[`${T[p.n][0]} ${p.name} | ${T[p.n][1]} | ${fa(p.km)} کیلومتر`,()=>detail(p),'car']));
+ const detail=p=>sheet(`<h3>👤 ${p.name}</h3><p>سن: ${fa(p.age)} | ${p.mate}<br>${list(1<<p.n)}<br>خدمت لازم: ${help[p.n]}<br>توضیح: ${p.note}<br>فاصله: ${fa(p.km)} کیلومتر | مقصد: ${names[p.to]}</p>`,
+  [['✅ پذیرفتن',()=>{found.forEach(x=>x!=p&&x.m.remove());drive(p.route,car,'در حال رفتن به مبدأ مسافر',()=>{me=p.at;sheet('<h3>به مبدأ رسیدید</h3><p>'+help[p.n]+'</p>',[['مسافر سوار شد',()=>leg2(car,p.m,P[p.to],p.n==5,'مسافر به مقصد رسید. خسته نباشید!')]]);popup('📍 شما در مبدأ مسافر حاضر هستید')})}],['دیدن بقیه مسافرها',all]]);
+ all();detail(found[0])}
+</script></html>
