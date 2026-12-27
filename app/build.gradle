@@ -1,0 +1,7 @@
+plugins { id "com.android.application" version "8.5.2" }
+android {
+    namespace "ir.student.hamrah"
+    compileSdk 34
+    defaultConfig { applicationId "ir.student.hamrah"; minSdk 24; targetSdk 34; versionCode 1; versionName "1.0" }
+    externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt" } }
+}
